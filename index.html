@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Attendance Tracker</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@900&display=swap');
+        body {
+            font-family: Arial, sans-serif;
+            background: #fff; /* white */
+            margin: 0;
+            padding: 0;
+            color: #333;
+        }
+        .container {
+            max-width: 700px;
+            margin: 32px auto;
+            background: #d3e8e1; /* pastel sage green */
+            border-radius: 18px;
+            box-shadow: 0 4px 32px rgba(180,180,220,0.12);
+            padding: 32px 40px;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+        h1 {
+            text-align: center;
+            font-size: 2.8rem;
+            font-family: 'Montserrat', 'Segoe UI', 'Arial', sans-serif;
+            font-style: normal;
+            font-weight: 900;
+            letter-spacing: 3px;
+            color: #e75480; /* pastel rose */
+            background: #d3e8e1; /* pastel sage green */
+            border-radius: 16px;
+            border: 3px solid #b39ddb; /* pastel purple border */
+            padding: 18px 0 12px 0;
+            margin-bottom: 0;
+            box-shadow: 0 2px 12px rgba(231,84,128,0.08);
+        }
+        h2 {
+            text-align: center;
+            color: #333;
+            font-size: 1.3rem;
+            font-weight: normal;
+            margin-top: 8px;
+        }
+        input, select {
+            width: 100%;
+            padding: 10px;
+            margin: 8px 0 16px 0;
+            border-radius: 8px;
+            border: 1px solid #d3cfc7;
+            font-size: 1rem;
+            background: #fff; /* white */
+            color: #4b7c6a; /* sage green text */
+        }
+        button {
+            width: 100%;
+            padding: 10px;
+            margin: 8px 0 16px 0;
+            border-radius: 8px;
+            border: none;
+            font-size: 1rem;
+            background: linear-gradient(90deg, #e6e9d3 0%, #f5e9da 100%);
+            color: #333;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(122, 51, 153, 0.08);
+        }
+        button:hover {
+            background: linear-gradient(90deg, #f5e9da 0%, #e6e9d3 100%);
+        }
+        .alert {
+            background: #ffe0e0;
+            color: #d8000c;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            text-align: center;
+            font-weight: bold;
+            border: 1px solid #f8bbd0;
+        }
+        .notification {
+            background: #e6e9d3;
+            color: #333;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            text-align: center;
+            font-weight: normal;
+            border: 1px solid #d3cfc7;
+        }
+        .profile {
+            background: #e6e9d3;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 16px;
+            color: #333;
+            border: 1px solid #d3cfc7;
+        }
+        .attendance-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 16px;
+            background: #d3e8e1; /* pastel sage green */
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .attendance-table th, .attendance-table td {
+            border: 1px solid #d3cfc7;
+            padding: 8px;
+            text-align: center;
+            color: #333;
+        }
+        .attendance-table th {
+            background: #e6e9d3;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" id="main-container">
+        <h1>Smart Attendance Tracker</h1>
+        <div id="notification-area"></div>
+        <div id="dashboard-section" style="display:none; text-align:center; margin-bottom:16px;">
+            <button id="logout-btn" style="width:auto; margin-right:8px;">Logout / Switch User</button>
+            <span id="welcome-msg"></span>
+        </div>
+        <div id="login-section">
+            <h2>Login / Register</h2>
+            <form id="login-form">
+                <div id="student-fields">
+                    <input type="number" id="studentId" placeholder="Student ID (integer)" required min="1">
+                    <input type="text" id="name" placeholder="Name" required>
+                </div>
+                <div id="teacher-fields" style="display:none;">
+                    <input type="text" id="teacherName" placeholder="Name" required>
+                </div>
+                <input type="text" id="username" placeholder="Username" required>
+                <input type="password" id="password" placeholder="Password" required>
+                <select id="role" required>
+                    <option value="student">Student</option>
+                    <option value="teacher">Teacher</option>
+                </select>
+                <button type="submit">Login / Register</button>
+            </form>
+        </div>
+        <div id="profile-section" style="display:none;"></div>
+        <div id="attendance-section" style="display:none;"></div>
+        <div id="report-section" style="display:none;"></div>
+    </div>
+    <script>
+        // --- Data Storage ---
+        const STORAGE_KEY = 'smartAttendanceData';
+        const NOTIF_KEY = 'smartAttendanceNotifications';
+        function getData() {
+            return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        }
+        function setData(data) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        }
+        function getNotifications() {
+            return JSON.parse(localStorage.getItem(NOTIF_KEY) || '[]');
+        }
+        function setNotifications(notifs) {
+            localStorage.setItem(NOTIF_KEY, JSON.stringify(notifs));
+        }
+
+        // --- UI State ---
+        let currentUser = null;
+
+        // --- Login/Register ---
+        document.getElementById('role').onchange = function() {
+            const role = document.getElementById('role').value;
+            const studentFields = document.getElementById('student-fields');
+            const teacherFields = document.getElementById('teacher-fields');
+            if (role === 'teacher') {
+                studentFields.style.display = 'none';
+                teacherFields.style.display = '';
+                document.getElementById('studentId').required = false;
+                document.getElementById('name').required = false;
+                document.getElementById('teacherName').required = true;
+            } else {
+                studentFields.style.display = '';
+                teacherFields.style.display = 'none';
+                document.getElementById('studentId').required = true;
+                document.getElementById('name').required = true;
+                document.getElementById('teacherName').required = false;
+            }
+        };
+        document.getElementById('role').dispatchEvent(new Event('change'));
+
+        document.getElementById('login-form').onsubmit = function(e) {
+            e.preventDefault();
+            const role = document.getElementById('role').value;
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value;
+            let studentId = '', name = '';
+            if (role === 'student') {
+                studentId = document.getElementById('studentId').value.trim();
+                name = document.getElementById('name').value.trim();
+                if (!studentId || !name || !username || !password) return;
+            } else {
+                name = document.getElementById('teacherName').value.trim();
+                if (!name || !username || !password) return;
+            }
+            let data = getData();
+            if (!data.users) data.users = [];
+            let user = data.users.find(u => u.username === username);
+            if (!user) {
+                // Register new user
+                if (role === 'student') {
+                    user = { studentId, name, username, password, role, attendance: [] };
+                } else {
+                    user = { name, username, password, role };
+                }
+                data.users.push(user);
+                setData(data);
+            } else if (user.password !== password) {
+                showAlert('Incorrect password!');
+                return;
+            }
+            currentUser = user;
+            showDashboard();
+            showProfile();
+            showNotifications();
+        };
+
+        // --- Dashboard/Homepage ---
+        function showDashboard() {
+            document.getElementById('dashboard-section').style.display = '';
+            let displayName = currentUser.name || currentUser.teacherName || '';
+            document.getElementById('welcome-msg').innerText = `Welcome, ${displayName} (${currentUser.role})`;
+        }
+        function hideDashboard() {
+            document.getElementById('dashboard-section').style.display = 'none';
+        }
+        document.getElementById('logout-btn').onclick = function() {
+            currentUser = null;
+            hideDashboard();
+            document.getElementById('login-section').style.display = '';
+            document.getElementById('profile-section').style.display = 'none';
+            document.getElementById('attendance-section').style.display = 'none';
+            document.getElementById('report-section').style.display = 'none';
+        };
+
+        // --- Profile Page ---
+        function showProfile() {
+            document.getElementById('login-section').style.display = 'none';
+            document.getElementById('profile-section').style.display = '';
+            document.getElementById('attendance-section').style.display = '';
+            document.getElementById('report-section').style.display = '';
+            let html = `<h2>Profile</h2><div class="profile">`;
+            if (currentUser.role === 'student') {
+                html += `<strong>Name:</strong> ${currentUser.name}<br>
+                <strong>Student ID:</strong> ${currentUser.studentId}<br>`;
+            } else {
+                let displayName = currentUser.name || currentUser.teacherName || '';
+                html += `<strong>Name:</strong> ${displayName}<br>`;
+            }
+            html += `<strong>Username:</strong> ${currentUser.username}<br>
+                <strong>Role:</strong> ${currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1)}
+            </div>`;
+            document.getElementById('profile-section').innerHTML = html;
+            if (currentUser.role === 'teacher') {
+                showTeacherAttendance();
+            } else {
+                showStudentAttendance();
+            }
+            showReportSection();
+        }
+
+        // --- Attendance Marking (Teacher) ---
+        let attendanceActive = false;
+        function showTeacherAttendance() {
+            let data = getData();
+            let students = data.users ? data.users.filter(u => u.role === 'student') : [];
+            let html = `<h2>Mark Attendance</h2>`;
+            if (!attendanceActive) {
+                html += `<button id="start-attendance-btn">Start Attendance Session</button>`;
+                document.getElementById('attendance-section').innerHTML = html;
+                document.getElementById('start-attendance-btn').onclick = function() {
+                    attendanceActive = true;
+                    showTeacherAttendance();
+                };
+                return;
+            }
+            if (students.length === 0) {
+                html += `<div>No students registered yet.</div>`;
+            } else {
+                html += `<form id="attendance-form">
+                    <label for="attendance-date" style="font-weight:500;">Date:</label>
+                    <input type="date" id="attendance-date" name="attendance-date" value="${new Date().toISOString().slice(0,10)}" style="margin-bottom:8px;" required>
+                    <table class="attendance-table">
+                        <tr><th>Name</th><th>Student ID</th><th>Present?</th></tr>`;
+                students.forEach(s => {
+                    html += `<tr>
+                        <td>${s.name}</td>
+                        <td>${s.studentId}</td>
+                        <td><select name="present_${s.username}"><option value="present">Present</option><option value="absent">Absent</option></select></td>
+                    </tr>`;
+                });
+                html += `</table>
+                    <button type="submit">Submit Attendance</button>
+                </form>
+                <button id="end-attendance-btn" style="background:#d8000c; margin-top:8px;">End Attendance Session</button>`;
+            }
+            document.getElementById('attendance-section').innerHTML = html;
+            let form = document.getElementById('attendance-form');
+            if (form) {
+                form.onsubmit = function(e) {
+                    e.preventDefault();
+                    let data = getData();
+                    let date = form['attendance-date'].value;
+                    let teacherName = currentUser.name || currentUser.teacherName || currentUser.username;
+                    students.forEach(s => {
+                        let status = form[`present_${s.username}`].value;
+                        let student = data.users.find(u => u.username === s.username);
+                        if (!student.attendance) student.attendance = [];
+                        // Prevent duplicate for selected date and teacher
+                        if (!student.attendance.find(a => a.date === date && a.teacher === teacherName)) {
+                            student.attendance.push({ date, status, teacher: teacherName });
+                        }
+                    });
+                    setData(data);
+                    checkAttendanceAlerts();
+                    showAlert('Attendance marked for ' + date + '!');
+                    showTeacherAttendance();
+                    showReportSection();
+                };
+            }
+            let endBtn = document.getElementById('end-attendance-btn');
+            if (endBtn) {
+                endBtn.onclick = function() {
+                    attendanceActive = false;
+                    showTeacherAttendance();
+                };
+            }
+        }
+
+        // --- Attendance View (Student) ---
+        function showStudentAttendance() {
+            let html = `<h2>Attendance</h2>`;
+            let att = currentUser.attendance || [];
+            // Group attendance by teacher
+            let grouped = {};
+            att.forEach(a => {
+                let teacher = a.teacher;
+                if (!teacher) teacher = 'Unknown';
+                if (!grouped[teacher]) grouped[teacher] = [];
+                grouped[teacher].push(a);
+            });
+            // Get all registered teachers
+            let data = getData();
+            let teachers = data.users ? data.users.filter(u => u.role === 'teacher') : [];
+            // Build teacher options: show teacher name if available, else fallback to attendance teacher string
+            let teacherList = Object.keys(grouped).map(t => {
+                let found = teachers.find(u => (u.name || u.teacherName) === t);
+                return found ? (found.name || found.teacherName) : t;
+            });
+            // Map teacherList to actual attendance keys
+            let teacherKeyMap = {};
+            Object.keys(grouped).forEach((t, i) => {
+                let found = teachers.find(u => (u.name || u.teacherName) === t);
+                teacherKeyMap[teacherList[i]] = t;
+            });
+            let selectedTeacher = window.selectedTeacher || teacherList[0];
+            html += `<div style='margin-bottom:12px; text-align:center;'>
+                <label for='teacher-switcher' style='font-weight:600; color:#6a1b9a;'>View attendance marked by:</label>
+                <select id='teacher-switcher' style='width:auto; min-width:120px; margin-left:8px; background:#e0f7fa; color:#6a1b9a; border:1px solid #b2ebf2; border-radius:8px;'>
+                    ${teacherList.map(t => `<option value='${t}' ${t===selectedTeacher?'selected':''}>${t}</option>`).join('')}
+                </select>
+            </div>`;
+            let displayTeacher = selectedTeacher;
+            let attendanceKey = teacherKeyMap[selectedTeacher] || selectedTeacher;
+            html += `<h3 style='margin-top:16px;'>Marked by: ${displayTeacher}</h3>`;
+            html += `<table class="attendance-table">
+                <tr><th>Date</th><th>Status</th></tr>`;
+            if (grouped[attendanceKey] && grouped[attendanceKey].length > 0) {
+                grouped[attendanceKey].forEach(a => {
+                    html += `<tr><td>${a.date}</td><td>${a.status.charAt(0).toUpperCase() + a.status.slice(1)}</td></tr>`;
+                });
+            } else {
+                html += `<tr><td colspan='2'>No attendance records yet.</td></tr>`;
+            }
+            html += `</table>`;
+            // Calculate percentage for selected teacher only
+            let teacherAtt = grouped[attendanceKey] || [];
+            let percent = calcAttendancePercent(teacherAtt);
+            html += `<div><strong>Attendance Percentage:</strong> ${percent}%</div>`;
+            if (percent < 75 && teacherAtt.length > 0) {
+                html += `<div class="alert">Attendance below 75%! Please contact your teacher.</div>`;
+            }
+            document.getElementById('attendance-section').innerHTML = html;
+            // Add event listener for teacher switcher
+            let switcher = document.getElementById('teacher-switcher');
+            if (switcher) {
+                switcher.onchange = function() {
+                    window.selectedTeacher = switcher.value;
+                    showStudentAttendance();
+                };
+            }
+        }
+
+        // --- Attendance Percentage Calculation ---
+        function calcAttendancePercent(att) {
+            if (!att || att.length === 0) return 0;
+            let marked = att.filter(a => a.status === 'present' || a.status === 'absent').length;
+            if (marked === 0) return 0;
+            let present = att.filter(a => a.status === 'present').length;
+            return Math.round((present / marked) * 100);
+        }
+
+        // --- Attendance Alerts & Notifications ---
+        function checkAttendanceAlerts() {
+            let data = getData();
+            let notifs = getNotifications();
+            let students = data.users ? data.users.filter(u => u.role === 'student') : [];
+            students.forEach(s => {
+                let percent = calcAttendancePercent(s.attendance);
+                let alreadyAlerted = notifs.find(n => n.username === s.username && n.type === 'alert');
+                if (percent < 75 && !alreadyAlerted) {
+                    notifs.push({
+                        username: s.username,
+                        message: `Attendance below 75% for ${s.name} (${s.studentId})!`,
+                        type: 'alert',
+                        date: new Date().toISOString()
+                    });
+                }
+            });
+            setNotifications(notifs);
+        }
+
+        function showNotifications() {
+            let notifs = getNotifications();
+            let html = '';
+            if (currentUser) {
+                let relevant = notifs.filter(n => n.type === 'alert' && (currentUser.role === 'teacher' || n.username === currentUser.username));
+                relevant.forEach(n => {
+                    html += `<div class="notification">${n.message}</div>`;
+                });
+            }
+            document.getElementById('notification-area').innerHTML = html;
+        }
+
+        // --- Report Generation (CSV) ---
+        function showReportSection() {
+            let html = `<h2>Attendance Report</h2>`;
+            html += `<button onclick="downloadReport()">Download Report (CSV)</button>`;
+            document.getElementById('report-section').innerHTML = html;
+        }
+
+        function downloadReport() {
+            let data = getData();
+            let rows = [['Name','Student ID','Username','Attendance %','Total Days','Present','Absent']];
+            let students = data.users ? data.users.filter(u => u.role === 'student') : [];
+            students.forEach(s => {
+                let att = s.attendance || [];
+                let percent = calcAttendancePercent(att);
+                let present = att.filter(a => a.status === 'present').length;
+                let absent = att.filter(a => a.status === 'absent').length;
+                rows.push([s.name, s.studentId, s.username, percent, att.length, present, absent]);
+            });
+            let csv = rows.map(r => r.join(',')).join('\n');
+            let blob = new Blob([csv], { type: 'text/csv' });
+            let a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'attendance_report.csv';
+            a.click();
+        }
+
+        // --- Alert Helper ---
+        function showAlert(msg) {
+            let div = document.createElement('div');
+            div.className = 'alert';
+            div.innerText = msg;
+            document.getElementById('main-container').prepend(div);
+            setTimeout(() => div.remove(), 2500);
+        }
+
+        // --- Auto-login if previously saved ---
+        window.onload = function() {
+            // Always show login/register homepage on load
+            currentUser = null;
+            document.getElementById('dashboard-section').style.display = 'none';
+            document.getElementById('login-section').style.display = '';
+            document.getElementById('profile-section').style.display = 'none';
+            document.getElementById('attendance-section').style.display = 'none';
+            document.getElementById('report-section').style.display = 'none';
+        };
+    </script>
+</body>
+</html>
